@@ -1,0 +1,6 @@
+{
+  "name": "Waypoint",
+  "description": "Live location sharing, offline downloadable maps, location history, and emergency SOS safety features.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

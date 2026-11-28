@@ -1,0 +1,345 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSharingMode(mode) {
+      return mode in ['OFF', 'CONTINUOUS', 'TEMPORARY', 'PAUSED'];
+    }
+
+    function isValidCoord(lat, lng) {
+      return lat is number && lat >= -90.0 && lat <= 90.0 &&
+             lng is number && lng >= -180.0 && lng <= 180.0;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.publicCode is string && data.publicCode.size() >= 4 && data.publicCode.size() <= 32 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             isValidSharingMode(data.sharingMode) &&
+             (!('sharingUntilMs' in data) || data.sharingUntilMs is int) &&
+             data.historyRetentionDays is int && data.historyRetentionDays >= 1 && data.historyRetentionDays <= 365 &&
+             data.checkInIntervalMinutes is int && data.checkInIntervalMinutes >= 0 && data.checkInIntervalMinutes <= 1440 &&
+             (!('lastCheckInAtMs' in data) || data.lastCheckInAtMs is int) &&
+             data.batterySharingEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.publicCode is string && data.publicCode.size() >= 4 && data.publicCode.size() <= 32 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPeerPermission(data, friendUid) {
+      return data.friendUid is string && data.friendUid == friendUid &&
+             data.canSeeMyLocation is bool &&
+             data.blocked is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEmergencyContact(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.phone is string && data.phone.size() <= 40 &&
+             (!('friendUid' in data) || (data.friendUid is string && data.friendUid.size() <= 128)) &&
+             (!('relationship' in data) || (data.relationship is string && data.relationship.size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCheckIn(data) {
+      return data.status in ['SAFE', 'MISSED', 'SOS_TRIGGERED'] &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+             (!('latitude' in data) || (data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0)) &&
+             (!('longitude' in data) || (data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLocationHistoryEntry(data) {
+      return isValidCoord(data.latitude, data.longitude) &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0.0 && data.accuracyMeters <= 100000.0 &&
+             data.capturedAtMs is int && data.capturedAtMs >= 0 &&
+             (!('placeLabel' in data) || (data.placeLabel is string && data.placeLabel.size() <= 120)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 80 &&
+             (!('fromPhotoUrl' in data) || (data.fromPhotoUrl is string && data.fromPhotoUrl.size() <= 500)) &&
+             data.fromCode is string && data.fromCode.size() >= 4 && data.fromCode.size() <= 32 &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 80 &&
+             (!('toPhotoUrl' in data) || (data.toPhotoUrl is string && data.toPhotoUrl.size() <= 500)) &&
+             data.toCode is string && data.toCode.size() >= 4 && data.toCode.size() <= 32 &&
+             data.status in ['PENDING', 'ACCEPTED', 'DECLINED', 'BLOCKED'] &&
+             data.participants is list && data.participants.size() == 2 &&
+             data.participants[0] is string && data.participants[1] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLiveLocation(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.publicCode is string && data.publicCode.size() >= 4 && data.publicCode.size() <= 32 &&
+             isValidCoord(data.latitude, data.longitude) &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0.0 && data.accuracyMeters <= 100000.0 &&
+             data.speedMps is number && data.speedMps >= 0.0 && data.speedMps <= 1000.0 &&
+             data.bearingDeg is number && data.bearingDeg >= 0.0 && data.bearingDeg <= 360.0 &&
+             isValidSharingMode(data.sharingMode) &&
+             (!('sharingUntilMs' in data) || data.sharingUntilMs is int) &&
+             data.batteryPercent is int && data.batteryPercent >= -1 && data.batteryPercent <= 100 &&
+             data.batteryLow is bool &&
+             data.batterySharingEnabled is bool &&
+             data.gpsAvailable is bool &&
+             data.online is bool &&
+             data.locationCapturedAtMs is int && data.locationCapturedAtMs >= 0 &&
+             data.lastSyncedAtMs is int && data.lastSyncedAtMs >= 0 &&
+             data.allowedViewerUids is list && data.allowedViewerUids.size() <= 50 &&
+             (data.allowedViewerUids.size() == 0 || data.allowedViewerUids[0] is string) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGroup(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 200)) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSosAlert(data) {
+      return data.senderUid is string && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderCode is string && data.senderCode.size() >= 4 && data.senderCode.size() <= 32 &&
+             data.recipientUids is list && data.recipientUids.size() <= 20 &&
+             (data.recipientUids.size() == 0 || data.recipientUids[0] is string) &&
+             isValidCoord(data.latitude, data.longitude) &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0.0 && data.accuracyMeters <= 100000.0 &&
+             data.hasGpsFix is bool &&
+             data.mapUrl is string && data.mapUrl.size() <= 300 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
+             data.status in ['ACTIVE', 'CANCELLED', 'RESOLVED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 1. User Profile (Owner-only PII isolation)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'publicCode', 'displayName', 'sharingMode', 'historyRetentionDays', 'checkInIntervalMinutes', 'batterySharingEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'publicCode', 'displayName', 'photoUrl', 'email', 'sharingMode', 'sharingUntilMs', 'historyRetentionDays', 'checkInIntervalMinutes', 'lastCheckInAtMs', 'batterySharingEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['publicCode', 'displayName', 'photoUrl', 'email', 'sharingMode', 'sharingUntilMs', 'historyRetentionDays', 'checkInIntervalMinutes', 'lastCheckInAtMs', 'batterySharingEnabled', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /peer_permissions/{friendUid} {
+        allow get: if isOwner(userId) && isValidId(friendUid);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(friendUid) &&
+                         incoming().keys().hasAll(['friendUid', 'canSeeMyLocation', 'blocked', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['friendUid', 'canSeeMyLocation', 'blocked', 'createdAt', 'updatedAt']) &&
+                         isValidPeerPermission(incoming(), friendUid);
+        allow update: if isOwner(userId) && isValidId(friendUid) &&
+                         incoming().friendUid == existing().friendUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidPeerPermission(incoming(), friendUid) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['canSeeMyLocation', 'blocked', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(friendUid);
+      }
+
+      match /emergency_contacts/{contactId} {
+        allow get: if isOwner(userId) && isValidId(contactId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(contactId) &&
+                         incoming().keys().hasAll(['name', 'phone', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'phone', 'friendUid', 'relationship', 'createdAt', 'updatedAt']) &&
+                         isValidEmergencyContact(incoming());
+        allow update: if isOwner(userId) && isValidId(contactId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidEmergencyContact(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'friendUid', 'relationship', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(contactId);
+      }
+
+      match /check_ins/{checkInId} {
+        allow get: if isOwner(userId) && isValidId(checkInId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(checkInId) &&
+                         incoming().keys().hasAll(['status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['status', 'note', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
+                         isValidCheckIn(incoming());
+        allow update: if isOwner(userId) && isValidId(checkInId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidCheckIn(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(checkInId);
+      }
+
+      match /location_history/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(entryId) &&
+                         incoming().keys().hasAll(['latitude', 'longitude', 'accuracyMeters', 'capturedAtMs', 'createdAt']) &&
+                         incoming().keys().hasOnly(['latitude', 'longitude', 'accuracyMeters', 'capturedAtMs', 'placeLabel', 'createdAt']) &&
+                         isValidLocationHistoryEntry(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+    }
+
+    // 2. Non-PII User Directory (lookup by exact publicCode only)
+    match /user_directory/{publicCode} {
+      allow get: if isSignedIn() && isValidId(publicCode);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(publicCode) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().publicCode == publicCode &&
+                       incoming().keys().hasAll(['userId', 'publicCode', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'publicCode', 'displayName', 'photoUrl', 'createdAt', 'updatedAt']) &&
+                       isValidDirectoryEntry(incoming());
+      allow update: if isSignedIn() && isValidId(publicCode) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().publicCode == existing().publicCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidDirectoryEntry(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(publicCode) && existing().userId == request.auth.uid;
+    }
+
+    // 3. Friend Requests & Approved Connections
+    match /friend_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (request.auth.uid in existing().participants);
+      allow list: if isSignedIn() && (request.auth.uid in existing().participants);
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().toUid != request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       request.auth.uid in incoming().participants &&
+                       incoming().toUid in incoming().participants &&
+                       incoming().keys().hasAll(['fromUid', 'fromName', 'fromCode', 'toUid', 'toName', 'toCode', 'status', 'participants', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['fromUid', 'fromName', 'fromPhotoUrl', 'fromCode', 'toUid', 'toName', 'toPhotoUrl', 'toCode', 'status', 'participants', 'createdAt', 'updatedAt']) &&
+                       isValidFriendRequest(incoming());
+      allow update: if isSignedIn() && isValidId(requestId) &&
+                       isValidFriendRequest(incoming()) &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().participants == existing().participants &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().status == 'PENDING' && request.auth.uid == existing().toUid && incoming().status in ['ACCEPTED', 'DECLINED', 'BLOCKED']) ||
+                         (request.auth.uid in existing().participants && incoming().status == 'BLOCKED')
+                       ) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId) && (request.auth.uid in existing().participants);
+    }
+
+    // 4. Live Shared Locations (strict allowlist via allowedViewerUids)
+    match /live_locations/{targetUserId} {
+      allow get: if isSignedIn() && isValidId(targetUserId) &&
+                    (request.auth.uid == targetUserId || request.auth.uid in existing().allowedViewerUids);
+      allow list: if isSignedIn() &&
+                     (existing().userId == request.auth.uid || request.auth.uid in existing().allowedViewerUids);
+      allow create: if isOwner(targetUserId) && isValidId(targetUserId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'publicCode', 'latitude', 'longitude', 'accuracyMeters', 'speedMps', 'bearingDeg', 'sharingMode', 'batteryPercent', 'batteryLow', 'batterySharingEnabled', 'gpsAvailable', 'online', 'locationCapturedAtMs', 'lastSyncedAtMs', 'allowedViewerUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'publicCode', 'latitude', 'longitude', 'accuracyMeters', 'speedMps', 'bearingDeg', 'sharingMode', 'sharingUntilMs', 'batteryPercent', 'batteryLow', 'batterySharingEnabled', 'gpsAvailable', 'online', 'locationCapturedAtMs', 'lastSyncedAtMs', 'allowedViewerUids', 'createdAt', 'updatedAt']) &&
+                       isValidLiveLocation(incoming());
+      allow update: if isOwner(targetUserId) && isValidId(targetUserId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidLiveLocation(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'publicCode', 'latitude', 'longitude', 'accuracyMeters', 'speedMps', 'bearingDeg', 'sharingMode', 'sharingUntilMs', 'batteryPercent', 'batteryLow', 'batterySharingEnabled', 'gpsAvailable', 'online', 'locationCapturedAtMs', 'lastSyncedAtMs', 'allowedViewerUids', 'updatedAt']);
+      allow delete: if isOwner(targetUserId) && isValidId(targetUserId);
+    }
+
+    // 5. Private Groups
+    match /groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && (request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+      allow create: if isSignedIn() && isValidId(groupId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'name', 'description', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       isValidGroup(incoming());
+      allow update: if isSignedIn() && isValidId(groupId) &&
+                       isValidGroup(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == existing().ownerId && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'memberUids', 'updatedAt'])) ||
+                         (request.auth.uid in existing().memberUids && !(request.auth.uid in incoming().memberUids) && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                       );
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. SOS Emergency Alerts
+    match /sos_alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) &&
+                    (request.auth.uid == existing().senderUid || request.auth.uid in existing().recipientUids);
+      allow list: if isSignedIn() &&
+                     (existing().senderUid == request.auth.uid || request.auth.uid in existing().recipientUids);
+      allow create: if isSignedIn() && isValidId(alertId) &&
+                       incoming().senderUid == request.auth.uid &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().keys().hasAll(['senderUid', 'senderName', 'senderCode', 'recipientUids', 'latitude', 'longitude', 'accuracyMeters', 'hasGpsFix', 'mapUrl', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['senderUid', 'senderName', 'senderCode', 'recipientUids', 'latitude', 'longitude', 'accuracyMeters', 'hasGpsFix', 'mapUrl', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidSosAlert(incoming());
+      allow update: if isSignedIn() && isValidId(alertId) &&
+                       isValidSosAlert(incoming()) &&
+                       request.auth.uid == existing().senderUid &&
+                       incoming().senderUid == existing().senderUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status == 'ACTIVE' &&
+                       incoming().status in ['CANCELLED', 'RESOLVED'] &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(alertId) && existing().senderUid == request.auth.uid;
+    }
+  }
+}

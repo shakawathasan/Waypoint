@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, sharing mode, retention, and safety check-in preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase UID" },
+        "publicCode": { "type": "string", "description": "Unique shareable Waypoint ID (e.g., WPT-XXXX-XXXX)" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL" },
+        "email": { "type": "string", "description": "Private Google account email" },
+        "sharingMode": { "type": "string", "enum": ["OFF", "CONTINUOUS", "TEMPORARY", "PAUSED"] },
+        "sharingUntilMs": { "type": "integer", "description": "Epoch ms expiration when sharingMode is TEMPORARY" },
+        "historyRetentionDays": { "type": "integer", "description": "Days to keep personal location history" },
+        "checkInIntervalMinutes": { "type": "integer", "description": "Safety check-in timer interval in minutes (0 = disabled)" },
+        "lastCheckInAtMs": { "type": "integer", "description": "Last check-in confirmation timestamp ms" },
+        "batterySharingEnabled": { "type": "boolean", "description": "Whether battery status is shared with approved connections" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "publicCode", "displayName", "sharingMode", "historyRetentionDays", "checkInIntervalMinutes", "batterySharingEnabled", "createdAt", "updatedAt"]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Minimal non-PII lookup entry keyed by unique Waypoint code for adding friends.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "publicCode": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "publicCode", "displayName", "createdAt", "updatedAt"]
+    },
+    "PeerPermission": {
+      "title": "PeerPermission",
+      "description": "Per-friend location visibility and block preference owned by the user.",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string" },
+        "canSeeMyLocation": { "type": "boolean" },
+        "blocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["friendUid", "canSeeMyLocation", "blocked", "createdAt", "updatedAt"]
+    },
+    "EmergencyContact": {
+      "title": "EmergencyContact",
+      "description": "User-configured emergency contact for SOS alerts.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "friendUid": { "type": "string" },
+        "relationship": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "createdAt", "updatedAt"]
+    },
+    "CheckIn": {
+      "title": "CheckIn",
+      "description": "User safety check-in log entry.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["SAFE", "MISSED", "SOS_TRIGGERED"] },
+        "note": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["status", "createdAt", "updatedAt"]
+    },
+    "LocationHistoryEntry": {
+      "title": "LocationHistoryEntry",
+      "description": "Private personal location history point.",
+      "type": "object",
+      "properties": {
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "capturedAtMs": { "type": "integer" },
+        "placeLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["latitude", "longitude", "accuracyMeters", "capturedAtMs", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend connection request and approved relationship record.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromPhotoUrl": { "type": "string" },
+        "fromCode": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toName": { "type": "string" },
+        "toPhotoUrl": { "type": "string" },
+        "toCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED", "BLOCKED"] },
+        "participants": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "fromName", "fromCode", "toUid", "toName", "toCode", "status", "participants", "createdAt", "updatedAt"]
+    },
+    "LiveLocation": {
+      "title": "LiveLocation",
+      "description": "Real-time shared location and device status document readable only by explicitly allowed friend UIDs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "publicCode": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "speedMps": { "type": "number" },
+        "bearingDeg": { "type": "number" },
+        "sharingMode": { "type": "string", "enum": ["OFF", "CONTINUOUS", "TEMPORARY", "PAUSED"] },
+        "sharingUntilMs": { "type": "integer" },
+        "batteryPercent": { "type": "integer" },
+        "batteryLow": { "type": "boolean" },
+        "batterySharingEnabled": { "type": "boolean" },
+        "gpsAvailable": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "locationCapturedAtMs": { "type": "integer" },
+        "lastSyncedAtMs": { "type": "integer" },
+        "allowedViewerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "publicCode", "latitude", "longitude", "accuracyMeters", "speedMps", "bearingDeg", "sharingMode", "batteryPercent", "batteryLow", "batterySharingEnabled", "gpsAvailable", "online", "locationCapturedAtMs", "lastSyncedAtMs", "allowedViewerUids", "createdAt", "updatedAt"]
+    },
+    "PrivateGroup": {
+      "title": "PrivateGroup",
+      "description": "Private circle/group of connected friends.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "memberUids", "createdAt", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "Emergency SOS alert shared with selected emergency contacts.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderCode": { "type": "string" },
+        "recipientUids": { "type": "array" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "hasGpsFix": { "type": "boolean" },
+        "mapUrl": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CANCELLED", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "senderCode", "recipientUids", "latitude", "longitude", "accuracyMeters", "hasGpsFix", "mapUrl", "message", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private profile and sharing settings."
+    },
+    "/user_directory/{publicCode}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Non-PII directory lookup by exact Waypoint publicCode."
+    },
+    "/users/{userId}/peer_permissions/{friendUid}": {
+      "schema": { "$ref": "#/entities/PeerPermission" },
+      "description": "Per-friend sharing permissions and block list."
+    },
+    "/users/{userId}/emergency_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/EmergencyContact" },
+      "description": "User emergency contacts for SOS delivery."
+    },
+    "/users/{userId}/check_ins/{checkInId}": {
+      "schema": { "$ref": "#/entities/CheckIn" },
+      "description": "Safety check-in logs."
+    },
+    "/users/{userId}/location_history/{entryId}": {
+      "schema": { "$ref": "#/entities/LocationHistoryEntry" },
+      "description": "Owner-only personal location history."
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend connection requests and accepted connections."
+    },
+    "/live_locations/{targetUserId}": {
+      "schema": { "$ref": "#/entities/LiveLocation" },
+      "description": "Live location and device status readable by explicitly approved viewers."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/PrivateGroup" },
+      "description": "Private friend groups."
+    },
+    "/sos_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "Emergency SOS alerts sent to selected contacts."
+    }
+  }
+}
