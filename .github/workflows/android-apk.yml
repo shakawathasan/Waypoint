@@ -24,6 +24,18 @@ jobs:
           SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
 
+      - name: Restore google-services.json from secret
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::Missing app/google-services.json! Download app/google-services.json from AI Studio and add it as a GitHub Actions secret named GOOGLE_SERVICES_JSON."
+            exit 1
+          fi
+
       - name: Restore debug keystore
         run: |
           if [ -f debug.keystore.base64 ]; then
