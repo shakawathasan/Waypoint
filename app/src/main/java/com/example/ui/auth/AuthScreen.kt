@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 
+import kotlinx.coroutines.Job
+
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit
@@ -58,9 +60,10 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = onAuthSuccess,
@@ -197,11 +200,17 @@ fun AuthScreen(
                 }
 
                 GoogleSignInButton(
+                    onBeforeSignIn = {
+                        errorMessage = null
+                        autoSignInJob?.cancel()
+                        autoSignInJob = null
+                    },
                     onAuthSuccess = {
                         errorMessage = null
                         onAuthSuccess()
                     },
-                    onAuthError = { msg -> errorMessage = msg }
+                    onAuthError = { msg -> errorMessage = msg },
+                    onAuthCancelled = { msg -> errorMessage = msg }
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
