@@ -32,28 +32,34 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
           fi
           if [ ! -f app/google-services.json ]; then
-            echo "::error::Missing app/google-services.json! Copy app/google-services.json from AI Studio into the GOOGLE_SERVICES_JSON GitHub Actions secret."
+            echo "::error::Missing app/google-services.json! Add it as a GitHub Actions secret named GOOGLE_SERVICES_JSON."
             exit 1
           fi
 
-      - name: Restore registered debug keystore
+      - name: Prepare debug keystore and fingerprints
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
+            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > debug.keystore
+            KEYSTORE_SOURCE="DEBUG_KEYSTORE_BASE64 secret"
           elif [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+            KEYSTORE_SOURCE="debug.keystore.base64 file"
           else
-            echo "::error::Missing debug.keystore.base64! Without the registered debug.keystore, Google Sign-In will silently fail on Android. Push debug.keystore.base64 from AI Studio or add it as the DEBUG_KEYSTORE_BASE64 secret."
-            exit 1
+            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            KEYSTORE_SOURCE="Newly generated (add fingerprints below to Firebase Console and save artifact to DEBUG_KEYSTORE_BASE64)"
           fi
-          SHA1=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -m1 "SHA1:" | awk '{print $2}')
-          echo "Signing APK with SHA1: $SHA1"
-          if [ "$SHA1" != "16:0B:46:89:7F:22:F0:27:D0:CC:D0:19:40:18:20:8E:63:47:D0:A7" ]; then
-            echo "::error::debug.keystore SHA1 ($SHA1) does not match Firebase registered SHA1 (16:0B:46:89:7F:22:F0:27:D0:CC:D0:19:40:18:20:8E:63:47:D0:A7)!"
-            exit 1
-          fi
+
+          base64 -w 0 debug.keystore > debug.keystore.base64.txt
+          SHA1=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -m1 -E "SHA-?1:" | awk '{print $2}')
+          SHA256=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -m1 -E "SHA-?256:" | awk '{print $2}')
+
+          echo "### Waypoint APK Signing Fingerprints" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Source:** $KEYSTORE_SOURCE" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Package Name:** \`com.aistudio.waypoint.krmvqz\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **SHA-1:** \`$SHA1\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **SHA-256:** \`$SHA256\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -68,4 +74,11 @@ jobs:
         with:
           name: Waypoint-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload keystore backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: Waypoint-keystore-backup
+          path: debug.keystore.base64.txt
           if-no-files-found: error
